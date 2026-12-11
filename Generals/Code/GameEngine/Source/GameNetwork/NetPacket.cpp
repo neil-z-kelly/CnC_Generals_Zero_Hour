@@ -28,6 +28,7 @@
 
 #include "GameNetwork/NetPacket.h"
 #include "GameNetwork/NetCommandMsg.h"
+#include "GameNetwork/NetFileTransferPath.h"
 #include "GameNetwork/NetworkDefs.h"
 #include "GameNetwork/NetworkUtil.h"
 #include "GameNetwork/GameMessageParser.h"
@@ -118,9 +119,9 @@ NetCommandRef * NetPacket::ConstructNetCommandMsgFromRawData(UnsignedByte *data,
 			} else if (commandType == NETCOMMANDTYPE_WRAPPER) {
 				msg = readWrapperMessage(data, offset);
 			} else if (commandType == NETCOMMANDTYPE_FILE) {
-				msg = readFileMessage(data, offset);
+				msg = readFileMessage(data, offset, dataLength);
 			} else if (commandType == NETCOMMANDTYPE_FILEANNOUNCE) {
-				msg = readFileAnnounceMessage(data, offset);
+				msg = readFileAnnounceMessage(data, offset, dataLength);
 			} else if (commandType == NETCOMMANDTYPE_FILEPROGRESS) {
 				msg = readFileProgressMessage(data, offset);
 			} else if (commandType == NETCOMMANDTYPE_DISCONNECTFRAME) {
@@ -129,6 +130,10 @@ NetCommandRef * NetPacket::ConstructNetCommandMsgFromRawData(UnsignedByte *data,
 				msg = readDisconnectScreenOffMessage(data, offset);
 			} else if (commandType == NETCOMMANDTYPE_FRAMERESENDREQUEST) {
 				msg = readFrameResendRequestMessage(data, offset);
+			}
+
+			if (msg == NULL) {
+				break;
 			}
 
 			msg->setExecutionFrame(frame);
@@ -5061,11 +5066,17 @@ NetCommandList * NetPacket::getCommandList() {
 				break;
 			case NETCOMMANDTYPE_FILE:
 				DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("read file message from player %d\n", playerID));
-				msg = readFileMessage(m_packet, i);
+				msg = readFileMessage(m_packet, i, m_packetLen);
+				if (msg == NULL) {
+					i = m_packetLen; // malformed filename, drop the rest of the packet
+				}
 				break;
 			case NETCOMMANDTYPE_FILEANNOUNCE:
 				DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("read file announce message from player %d\n", playerID));
-				msg = readFileAnnounceMessage(m_packet, i);
+				msg = readFileAnnounceMessage(m_packet, i, m_packetLen);
+				if (msg == NULL) {
+					i = m_packetLen; // malformed filename, drop the rest of the packet
+				}
 				break;
 			case NETCOMMANDTYPE_FILEPROGRESS:
 				DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("read file progress message from player %d\n", playerID));
@@ -5697,18 +5708,14 @@ NetCommandMsg * NetPacket::readWrapperMessage(UnsignedByte *data, Int &i) {
 	return msg;
 }
 
-NetCommandMsg * NetPacket::readFileMessage(UnsignedByte *data, Int &i) {
-	NetFileCommandMsg *msg = newInstance(NetFileCommandMsg);
+NetCommandMsg * NetPacket::readFileMessage(UnsignedByte *data, Int &i, Int packetLength) {
 	char filename[_MAX_PATH];
-	char *c = filename;
-
-	while (data[i] != 0) {
-		*c = data[i];
-		++c;
-		++i;
+	if (!readNetFilename(data, i, packetLength, filename, sizeof(filename))) {
+		DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("NetPacket::readFileMessage - filename is unterminated or longer than %d bytes, dropping it\n", (Int)sizeof(filename) - 1));
+		return NULL;
 	}
-	*c = 0;
-	++i;
+
+	NetFileCommandMsg *msg = newInstance(NetFileCommandMsg);
 	msg->setPortableFilename(AsciiString(filename));	// it's transferred as a portable filename
 
 	UnsignedInt dataLength = 0;
@@ -5724,18 +5731,14 @@ NetCommandMsg * NetPacket::readFileMessage(UnsignedByte *data, Int &i) {
 	return msg;
 }
 
-NetCommandMsg * NetPacket::readFileAnnounceMessage(UnsignedByte *data, Int &i) {
-	NetFileAnnounceCommandMsg *msg = newInstance(NetFileAnnounceCommandMsg);
+NetCommandMsg * NetPacket::readFileAnnounceMessage(UnsignedByte *data, Int &i, Int packetLength) {
 	char filename[_MAX_PATH];
-	char *c = filename;
-
-	while (data[i] != 0) {
-		*c = data[i];
-		++c;
-		++i;
+	if (!readNetFilename(data, i, packetLength, filename, sizeof(filename))) {
+		DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("NetPacket::readFileAnnounceMessage - filename is unterminated or longer than %d bytes, dropping it\n", (Int)sizeof(filename) - 1));
+		return NULL;
 	}
-	*c = 0;
-	++i;
+
+	NetFileAnnounceCommandMsg *msg = newInstance(NetFileAnnounceCommandMsg);
 	msg->setPortableFilename(AsciiString(filename));	// it's transferred as a portable filename
 
 	UnsignedShort fileID = 0;

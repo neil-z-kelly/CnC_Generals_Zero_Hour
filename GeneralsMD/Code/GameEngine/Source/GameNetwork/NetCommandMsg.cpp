@@ -26,6 +26,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file int the GameEngine
 
 #include "GameNetwork/NetCommandMsg.h"
+#include "GameNetwork/NetFileTransferPath.h"
 #include "Common/GameState.h"
 #include "Common/PlayerList.h"
 #include "Common/Player.h"
@@ -920,6 +921,8 @@ NetFileCommandMsg::~NetFileCommandMsg() {
 
 AsciiString NetFileCommandMsg::getRealFilename() 
 {
+	if (!isSafeNetTransferPortablePath(m_portableFilename.str()))
+		return AsciiString::TheEmptyString;
 	return TheGameState->portableMapPathToRealMapPath(m_portableFilename);
 }
 
@@ -958,6 +961,8 @@ NetFileAnnounceCommandMsg::~NetFileAnnounceCommandMsg() {
 
 AsciiString NetFileAnnounceCommandMsg::getRealFilename() 
 {
+	if (!isSafeNetTransferPortablePath(m_portableFilename.str()))
+		return AsciiString::TheEmptyString;
 	return TheGameState->portableMapPathToRealMapPath(m_portableFilename);
 }
 

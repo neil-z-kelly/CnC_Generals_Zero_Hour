@@ -4703,6 +4703,10 @@ SOURCE=.\Include\GameNetwork\NetCommandWrapperList.h
 # End Source File
 # Begin Source File
 
+SOURCE=.\Include\GameNetwork\NetFileTransferPath.h
+# End Source File
+# Begin Source File
+
 SOURCE=.\Include\GameNetwork\NetPacket.h
 # End Source File
 # Begin Source File
