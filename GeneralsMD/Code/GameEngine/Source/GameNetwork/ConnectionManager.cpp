@@ -685,7 +685,14 @@ void ConnectionManager::processFile(NetFileCommandMsg *msg)
 	DEBUG_LOG(("%ls\n", log.str()));
 #endif
 
-	if (TheFileSystem->doesFileExist(msg->getRealFilename().str()))
+	AsciiString realFilename = msg->getRealFilename();
+	if (realFilename.isEmpty())
+	{
+		DEBUG_LOG(("ConnectionManager::processFile() - rejecting file transfer to unsafe path '%s'\n", msg->getPortableFilename().str()));
+		return;
+	}
+
+	if (TheFileSystem->doesFileExist(realFilename.str()))
 	{
 		DEBUG_LOG(("File exists already!\n"));
 		//return;
@@ -717,13 +724,13 @@ void ConnectionManager::processFile(NetFileCommandMsg *msg)
 	}
 #endif // COMPRESS_TARGAS
 
-	File *fp = TheFileSystem->openFile(msg->getRealFilename().str(), File::CREATE | File::BINARY | File::WRITE);
+	File *fp = TheFileSystem->openFile(realFilename.str(), File::CREATE | File::BINARY | File::WRITE);
 	if (fp)
 	{
 		fp->write(buf, len);
 		fp->close();
 		fp = NULL;
-		DEBUG_LOG(("Wrote %d bytes to file %s!\n",len,msg->getRealFilename().str()));
+		DEBUG_LOG(("Wrote %d bytes to file %s!\n",len,realFilename.str()));
 
 	}
 	else
