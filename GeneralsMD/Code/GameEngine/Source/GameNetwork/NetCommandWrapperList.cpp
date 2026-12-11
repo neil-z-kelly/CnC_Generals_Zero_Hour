@@ -42,18 +42,34 @@ NetCommandWrapperListNode::NetCommandWrapperListNode(NetWrapperCommandMsg *msg)
 
 	//
 
-	m_numChunks = msg->getNumChunks();
-	m_chunksPresent = NEW Bool[m_numChunks];	// pool[]ify
+	m_commandID = msg->getWrappedCommandID();
+	m_numChunks = 0;
+	m_chunksPresent = NULL;
 	m_numChunksPresent = 0;
+	m_dataLength = 0;
+	m_data = NULL;
 
-	for (Int i = 0; i < m_numChunks; ++i) {
+	// numChunks and totalDataLength come straight off the wire.  Every chunk carries
+	// at least one byte, so a real wrapped command never has more chunks than bytes.
+	UnsignedInt numChunks = msg->getNumChunks();
+	UnsignedInt totalDataLength = msg->getTotalDataLength();
+	if ((numChunks == 0) || (totalDataLength == 0) || (numChunks > totalDataLength) ||
+			(totalDataLength > MAX_WRAPPED_COMMAND_DATA_LENGTH)) {
+		DEBUG_LOG(("NetCommandWrapperListNode - rejecting wrapped command %d with %u chunks and %u bytes\n",
+			m_commandID, numChunks, totalDataLength));
+		return;
+	}
+
+	m_numChunks = numChunks;
+	m_chunksPresent = NEW Bool[m_numChunks];	// pool[]ify
+
+	for (UnsignedInt i = 0; i < m_numChunks; ++i) {
 		m_chunksPresent[i] = FALSE;
 	}
 
-	m_dataLength = msg->getTotalDataLength();
+	m_dataLength = totalDataLength;
 	m_data = NEW UnsignedByte[m_dataLength];	// pool[]ify
-
-	m_commandID = msg->getWrappedCommandID();
+	memset(m_data, 0, m_dataLength);
 }
 
 NetCommandWrapperListNode::~NetCommandWrapperListNode() {
@@ -69,12 +85,14 @@ NetCommandWrapperListNode::~NetCommandWrapperListNode() {
 }
 
 Bool NetCommandWrapperListNode::isComplete() {
-	return m_numChunksPresent == m_numChunks;
+	return (m_data != NULL) && (m_numChunksPresent == m_numChunks);
 }
 
 Int NetCommandWrapperListNode::getPercentComplete(void) {
 	if (isComplete())
 		return 100;
+	else if (m_numChunks == 0)
+		return 0;
 	else
 		return min(99, REAL_TO_INT( ((Real)m_numChunksPresent)/((Real)m_numChunks)*100.0f ));
 }
@@ -93,10 +111,24 @@ void NetCommandWrapperListNode::copyChunkData(NetWrapperCommandMsg *msg) {
 		return;
 	}
 
+	if (m_data == NULL) {
+		return;
+	}
+
 	DEBUG_ASSERTCRASH(msg->getChunkNumber() < m_numChunks, ("MunkeeChunk %d of %d\n",
 		msg->getChunkNumber(), m_numChunks));
 	if (msg->getChunkNumber() >= m_numChunks)
 		return;
+
+	// offset and length come straight off the wire; bound them against m_data
+	// without computing offset + dataLength, which can wrap.
+	UnsignedInt offset = msg->getDataOffset();
+	UnsignedInt dataLength = msg->getDataLength();
+	if ((offset > m_dataLength) || (dataLength > m_dataLength - offset)) {
+		DEBUG_LOG(("NetCommandWrapperListNode::copyChunkData() - dropping chunk %u, offset %u length %u exceeds %u bytes\n",
+			msg->getChunkNumber(), offset, dataLength, m_dataLength));
+		return;
+	}
 
 	DEBUG_LOG(("NetCommandWrapperListNode::copyChunkData() - copying chunk %d\n",
 		msg->getChunkNumber()));
@@ -107,8 +139,7 @@ void NetCommandWrapperListNode::copyChunkData(NetWrapperCommandMsg *msg) {
 	}
 
 	m_chunksPresent[msg->getChunkNumber()] = TRUE;
-	UnsignedInt offset = msg->getDataOffset();
-	memcpy(m_data + offset, msg->getData(), msg->getDataLength());
+	memcpy(m_data + offset, msg->getData(), dataLength);
 	++m_numChunksPresent;
 }
 
@@ -170,6 +201,11 @@ void NetCommandWrapperList::processWrapper(NetCommandRef *ref) {
 
 	if (temp == NULL) {
 		temp = newInstance(NetCommandWrapperListNode)(msg);
+		if (temp->getRawData() == NULL) {
+			// the wrapper describes a command we won't reassemble.
+			temp->deleteInstance();
+			return;
+		}
 		temp->m_next = m_list;
 		m_list = temp;
 	}

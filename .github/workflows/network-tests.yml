@@ -1,0 +1,14 @@
+name: Network regression tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  wrapper-chunk-reassembly:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run NetCommandWrapperList tests (ASan/UBSan)
+        run: Tests/GameNetwork/run_tests.sh

@@ -32,6 +32,10 @@
 
 #include "GameNetwork/NetCommandList.h"
 
+// Largest command a peer may ask us to reassemble from wrapper chunks.  Whole map
+// files travel as one wrapped command, so this is generous.
+static const UnsignedInt MAX_WRAPPED_COMMAND_DATA_LENGTH = 16 * 1024 * 1024;
+
 class NetCommandWrapperListNode : public MemoryPoolObject
 {
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(NetCommandWrapperListNode, "NetCommandWrapperListNode")		
